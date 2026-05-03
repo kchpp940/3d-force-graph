@@ -41,8 +41,10 @@
     "build": "rimraf dist && rollup -c",
     "dev": "rollup -w -c rollup.config.dev.js",
     "prepare": "npm run build",
-    "test": "node test/verify-logic.js",
-    "verify": "npm run build && npm run test"
+    "test": "node test/verify-logic.js && node test/core-contract-tests.js",
+    "test:verify": "node test/verify-logic.js",
+    "test:contract": "node test/core-contract-tests.js",
+    "verify": "npm run build && npm test"
   },
   "files": [
     "dist/**/*",
