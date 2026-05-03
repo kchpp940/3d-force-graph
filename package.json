@@ -40,7 +40,8 @@
   "scripts": {
     "build": "rimraf dist && rollup -c",
     "dev": "rollup -w -c rollup.config.dev.js",
-    "prepare": "npm run build"
+    "prepare": "npm run build",
+    "test": "node test/focus-calc.test.js"
   },
   "files": [
     "dist/**/*",

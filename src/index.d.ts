@@ -8,6 +8,26 @@ export interface ConfigOptions {
   extraRenderers?: Renderer[]
 }
 
+export interface FocusEventData<N extends NodeObject = NodeObject, L extends LinkObject<N> = LinkObject<N>> {
+  focusNode: N;
+  depth: number;
+  relatedNodes: N[];
+  relatedLinks: L[];
+  nodeCount: number;
+  linkCount: number;
+}
+
+export interface FocusSubgraphInfo<N extends NodeObject = NodeObject, L extends LinkObject<N> = LinkObject<N>> {
+  isFocused: boolean;
+  focusNode: N | null;
+  depth: number;
+  nodes: N[];
+  links: L[];
+  nodeCount: number;
+  linkCount: number;
+  typeDistribution: Record<string, number> | null;
+}
+
 type Accessor<In, Out> = Out | string | ((obj: In) => Out);
 type ObjAccessor<T, InT = object> = Accessor<InT, T>;
 
@@ -60,6 +80,30 @@ interface ForceGraph3DGenericInstance<ChainableInstance, N extends NodeObject = 
   enableNodeDrag(enable: boolean): ChainableInstance;
   enableNavigationControls(): boolean;
   enableNavigationControls(enable: boolean): ChainableInstance;
+
+  // Focus analysis
+  focusNode(): N | null;
+  focusNode(node: N | null): ChainableInstance;
+  focusDepth(): number;
+  focusDepth(depth: number): ChainableInstance;
+  nodeFocusColor(): string;
+  nodeFocusColor(color: string): ChainableInstance;
+  nodeRelatedColor(): string;
+  nodeRelatedColor(color: string): ChainableInstance;
+  nodeUnrelatedOpacity(): number;
+  nodeUnrelatedOpacity(opacity: number): ChainableInstance;
+  linkFocusWidth(): number;
+  linkFocusWidth(width: number): ChainableInstance;
+  linkUnrelatedOpacity(): number;
+  linkUnrelatedOpacity(opacity: number): ChainableInstance;
+  onFocus(callback: (eventData: FocusEventData<N, L>) => void): ChainableInstance;
+  onBlur(callback: (previousFocusNode: N) => void): ChainableInstance;
+
+  // Focus analysis methods
+  focusOnNode(node: N, depth?: number): ChainableInstance;
+  clearFocus(): ChainableInstance;
+  getFocusSubgraph(): FocusSubgraphInfo<N, L>;
+  searchNode(searchText: string, searchKey?: string | ((node: N) => any)): N | null;
 
   // Render control
   pauseAnimation(): ChainableInstance;

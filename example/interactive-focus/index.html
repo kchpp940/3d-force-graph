@@ -1,0 +1,292 @@
+<head>
+  <style>
+    body { margin: 0; font-family: Arial, sans-serif; }
+    #ui-panel {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      background: rgba(255, 255, 255, 0.95);
+      padding: 15px;
+      border-radius: 8px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+      z-index: 100;
+      min-width: 280px;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    #ui-panel h3 { margin: 0 0 10px 0; color: #333; font-size: 16px; }
+    #ui-panel hr { border: none; border-top: 1px solid #eee; margin: 10px 0; }
+    .search-container { display: flex; gap: 8px; margin-bottom: 10px; }
+    .search-container input {
+      flex: 1;
+      padding: 8px 12px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      font-size: 14px;
+    }
+    .search-container input:focus { outline: none; border-color: #667eea; }
+    .btn {
+      padding: 8px 16px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 14px;
+      transition: all 0.2s;
+    }
+    .btn-primary { background: #667eea; color: white; }
+    .btn-primary:hover { background: #5a67d8; }
+    .btn-danger { background: #e53e3e; color: white; }
+    .btn-danger:hover { background: #c53030; }
+    .btn-secondary { background: #718096; color: white; }
+    .btn-secondary:hover { background: #4a5568; }
+    .control-group { margin-bottom: 10px; }
+    .control-group label { display: block; margin-bottom: 4px; font-size: 13px; color: #555; }
+    .control-group select, .control-group input[type="number"] {
+      width: 100%;
+      padding: 6px 10px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      font-size: 14px;
+      box-sizing: border-box;
+    }
+    .stats-container {
+      background: #f7fafc;
+      padding: 10px;
+      border-radius: 4px;
+      font-size: 13px;
+    }
+    .stats-container h4 { margin: 0 0 8px 0; color: #4a5568; font-size: 14px; }
+    .stat-item { display: flex; justify-content: space-between; margin: 4px 0; }
+    .stat-label { color: #718096; }
+    .stat-value { color: #2d3748; font-weight: 600; }
+    .type-dist { margin-top: 8px; }
+    .type-dist-item { display: flex; justify-content: space-between; padding: 2px 0; font-size: 12px; }
+    .instructions { font-size: 12px; color: #718096; line-height: 1.4; }
+    .focus-active { background: #fff5f5; border-left: 3px solid #e53e3e; padding-left: 8px; }
+    #focus-status {
+      margin-top: 10px;
+      padding: 8px;
+      border-radius: 4px;
+      font-size: 13px;
+    }
+    .status-inactive { background: #edf2f7; color: #718096; }
+    .status-active { background: #fff5f5; color: #e53e3e; font-weight: 600; }
+  </style>
+
+  <script src="../../dist/3d-force-graph.js"></script>
+</head>
+
+<body>
+  <div id="3d-graph"></div>
+
+  <div id="ui-panel">
+    <h3>Interactive Focus Analysis</h3>
+    <p class="instructions">Click on any node to focus on it, or use the search below.</p>
+    <hr>
+
+    <div class="control-group">
+      <label>Focus Depth</label>
+      <select id="focus-depth">
+        <option value="1">1 hop (direct neighbors)</option>
+        <option value="2">2 hops (neighbors of neighbors)</option>
+      </select>
+    </div>
+
+    <div class="search-container">
+      <input type="text" id="search-input" placeholder="Search node by name...">
+      <button class="btn btn-primary" id="search-btn">Search</button>
+    </div>
+
+    <div style="display: flex; gap: 8px; margin-bottom: 10px;">
+      <button class="btn btn-secondary" id="zoom-btn" style="flex: 1;">Zoom to Focus</button>
+      <button class="btn btn-danger" id="clear-btn" style="flex: 1;">Clear Focus</button>
+    </div>
+
+    <hr>
+
+    <div id="focus-status" class="status-inactive">
+      No focus active
+    </div>
+
+    <div class="stats-container" id="stats-container" style="display: none;">
+      <h4>Focus Subgraph Stats</h4>
+      <div class="stat-item">
+        <span class="stat-label">Focus Node:</span>
+        <span class="stat-value" id="stat-focus-node">-</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-label">Depth:</span>
+        <span class="stat-value" id="stat-depth">-</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-label">Nodes:</span>
+        <span class="stat-value" id="stat-nodes">-</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-label">Links:</span>
+        <span class="stat-value" id="stat-links">-</span>
+      </div>
+      <div class="type-dist" id="type-dist"></div>
+    </div>
+
+    <hr>
+    <div class="instructions">
+      <strong>Features:</strong><br>
+      • Click node to focus<br>
+      • Search by node name<br>
+      • 1 or 2 hop relationship<br>
+      • Auto-camera positioning<br>
+      • Subgraph statistics<br>
+      • ESC to clear focus
+    </div>
+  </div>
+
+  <script>
+    const elem = document.getElementById('3d-graph');
+    const N = 200;
+
+    const groups = ['Engineering', 'Marketing', 'Sales', 'Product', 'Design', 'HR', 'Finance'];
+    const names = [
+      'Alice', 'Bob', 'Charlie', 'Diana', 'Eve', 'Frank', 'Grace', 'Henry',
+      'Ivy', 'Jack', 'Kate', 'Leo', 'Mia', 'Noah', 'Olivia', 'Paul',
+      'Queen', 'Rachel', 'Steve', 'Tina', 'Ulysses', 'Violet', 'Walter', 'Xena',
+      'Yvonne', 'Zack', 'Amy', 'Brian', 'Carol', 'David', 'Emma', 'George',
+      'Hannah', 'Ian', 'Julia', 'Kevin', 'Laura', 'Michael', 'Nancy', 'Oscar',
+      'Patricia', 'Quentin', 'Rose', 'Samuel', 'Theresa', 'Victor', 'Wendy'
+    ];
+
+    const gData = {
+      nodes: [...Array(N).keys()].map(i => ({
+        id: i,
+        name: `${names[i % names.length]} ${Math.floor(i / names.length) || ''}`,
+        group: groups[i % groups.length]
+      })),
+      links: [...Array(N).keys()]
+        .filter(id => id)
+        .map(id => ({
+          source: id,
+          target: Math.round(Math.random() * (id - 1))
+        }))
+    };
+
+    gData.links.forEach(link => {
+      const a = gData.nodes[link.source];
+      const b = gData.nodes[link.target];
+      !a.neighbors && (a.neighbors = []);
+      !b.neighbors && (b.neighbors = []);
+      a.neighbors.push(b);
+      b.neighbors.push(a);
+    });
+
+    let Graph = new ForceGraph3D(elem)
+      .graphData(gData)
+      .nodeLabel('name')
+      .nodeAutoColorBy('group')
+      .nodeVal(node => node.neighbors ? node.neighbors.length : 1)
+      .linkWidth(1)
+      .nodeOpacity(0.75)
+      .focusDepth(1)
+      .onFocus(focusData => {
+        updateUI(focusData);
+        zoomToFocus();
+      })
+      .onBlur(prevNode => {
+        updateUI(null);
+      })
+      .onNodeClick(node => {
+        const depth = parseInt(document.getElementById('focus-depth').value);
+        Graph.focusOnNode(node, depth);
+      })
+      .onBackgroundClick(() => {
+        Graph.clearFocus();
+      });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        Graph.clearFocus();
+      }
+    });
+
+    document.getElementById('search-btn').addEventListener('click', performSearch);
+    document.getElementById('search-input').addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') performSearch();
+    });
+
+    document.getElementById('clear-btn').addEventListener('click', () => {
+      Graph.clearFocus();
+    });
+
+    document.getElementById('zoom-btn').addEventListener('click', zoomToFocus);
+
+    document.getElementById('focus-depth').addEventListener('change', () => {
+      const subgraph = Graph.getFocusSubgraph();
+      if (subgraph.isFocused) {
+        const depth = parseInt(document.getElementById('focus-depth').value);
+        Graph.focusOnNode(subgraph.focusNode, depth);
+      }
+    });
+
+    function performSearch() {
+      const searchText = document.getElementById('search-input').value;
+      const node = Graph.searchNode(searchText, 'name');
+      
+      if (node) {
+        const depth = parseInt(document.getElementById('focus-depth').value);
+        Graph.focusOnNode(node, depth);
+      } else {
+        alert(`No node found matching: "${searchText}"`);
+      }
+    }
+
+    function zoomToFocus() {
+      const subgraph = Graph.getFocusSubgraph();
+      if (subgraph.isFocused) {
+        Graph.zoomToFit(1000, 50, node => subgraph.nodes.includes(node));
+      } else {
+        Graph.zoomToFit(1000, 50);
+      }
+    }
+
+    function updateUI(focusData) {
+      const statusEl = document.getElementById('focus-status');
+      const statsEl = document.getElementById('stats-container');
+      
+      if (focusData) {
+        statusEl.className = 'status-active';
+        statusEl.innerHTML = `Focused on: <strong>${focusData.focusNode.name}</strong>`;
+        
+        statsEl.style.display = 'block';
+        document.getElementById('stat-focus-node').textContent = focusData.focusNode.name;
+        document.getElementById('stat-depth').textContent = focusData.depth;
+        document.getElementById('stat-nodes').textContent = focusData.nodeCount;
+        document.getElementById('stat-links').textContent = focusData.linkCount;
+        
+        const subgraph = Graph.getFocusSubgraph();
+        const typeDistEl = document.getElementById('type-dist');
+        typeDistEl.innerHTML = '';
+        
+        if (subgraph.typeDistribution) {
+          const distHeader = document.createElement('div');
+          distHeader.className = 'stat-label';
+          distHeader.style.marginTop = '8px';
+          distHeader.textContent = 'Group Distribution:';
+          typeDistEl.appendChild(distHeader);
+          
+          Object.entries(subgraph.typeDistribution).forEach(([type, count]) => {
+            const item = document.createElement('div');
+            item.className = 'type-dist-item';
+            item.innerHTML = `<span>${type}</span><span>${count}</span>`;
+            typeDistEl.appendChild(item);
+          });
+        }
+      } else {
+        statusEl.className = 'status-inactive';
+        statusEl.textContent = 'No focus active';
+        statsEl.style.display = 'none';
+      }
+    }
+
+    setTimeout(() => Graph.zoomToFit(500, 50), 100);
+  </script>
+</body>
+</html>
