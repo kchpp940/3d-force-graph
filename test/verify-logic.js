@@ -25,14 +25,18 @@ function accessorFn(accessor) {
 
 function getGraphObj(object) {
   let obj = object;
-  while (obj && !obj.hasOwnProperty('__graphObjType')) {
+  while (obj && obj.__graphObjType !== 'node' && obj.__graphObjType !== 'link') {
     obj = obj.parent;
   }
-  return obj;
+  return obj || null;
 }
 
 function isNodeGraphObj(graphObj) {
   return graphObj && graphObj.__graphObjType === 'node';
+}
+
+function isLinkGraphObj(graphObj) {
+  return graphObj && graphObj.__graphObjType === 'link';
 }
 
 function compareGraphObjPriority(a, b) {
@@ -178,6 +182,352 @@ test('isNodeGraphObj: null returns falsy (null)', () => {
 
 test('isNodeGraphObj: undefined returns falsy (undefined)', () => {
   assert.strictEqual(!!isNodeGraphObj(undefined), false);
+});
+
+// ============================================
+// TEST: isLinkGraphObj
+// ============================================
+console.log('');
+console.log('[Test Group] isLinkGraphObj - type checking');
+console.log('');
+
+test('isLinkGraphObj: link returns true', () => {
+  const linkObj = { __graphObjType: 'link' };
+  assert.strictEqual(isLinkGraphObj(linkObj), true);
+});
+
+test('isLinkGraphObj: node returns false', () => {
+  const nodeObj = { __graphObjType: 'node' };
+  assert.strictEqual(isLinkGraphObj(nodeObj), false);
+});
+
+test('isLinkGraphObj: null returns falsy', () => {
+  assert.strictEqual(!!isLinkGraphObj(null), false);
+});
+
+test('isLinkGraphObj: undefined returns falsy', () => {
+  assert.strictEqual(!!isLinkGraphObj(undefined), false);
+});
+
+// ============================================
+// TEST: Nested Object Event Resolution (High Risk Scenarios)
+// ============================================
+console.log('');
+console.log('[Test Group] Nested Object Resolution - High Risk Scenarios');
+console.log('');
+
+test('getGraphObj: deeply nested node child (nodeThreeObject scenario)', () => {
+  const nodeObj = { __graphObjType: 'node', __data: { id: 'deep-node' } };
+  const group1 = { parent: nodeObj };
+  const group2 = { parent: group1 };
+  const mesh1 = { parent: group2 };
+  const mesh2 = { parent: mesh1 };
+  
+  const result = getGraphObj(mesh2);
+  assert.strictEqual(result, nodeObj);
+  assert.strictEqual(result.__data.id, 'deep-node');
+});
+
+test('getGraphObj: deeply nested link child (linkThreeObject scenario)', () => {
+  const linkObj = { __graphObjType: 'link', __data: { source: 'a', target: 'b' } };
+  const group1 = { parent: linkObj };
+  const mesh = { parent: group1 };
+  
+  const result = getGraphObj(mesh);
+  assert.strictEqual(result, linkObj);
+  assert.strictEqual(result.__data.source, 'a');
+});
+
+test('getGraphObj: object with invalid __graphObjType value continues up chain', () => {
+  const nodeObj = { __graphObjType: 'node', __data: { id: 1 } };
+  const invalidObj = { __graphObjType: 'invalid', parent: nodeObj };
+  const childMesh = { parent: invalidObj };
+  
+  const result = getGraphObj(childMesh);
+  assert.strictEqual(result, nodeObj);
+});
+
+test('getGraphObj: object with undefined __graphObjType continues up chain', () => {
+  const nodeObj = { __graphObjType: 'node', __data: { id: 1 } };
+  const undefinedTypeObj = { __graphObjType: undefined, parent: nodeObj };
+  
+  const result = getGraphObj(undefinedTypeObj);
+  assert.strictEqual(result, nodeObj);
+});
+
+test('getGraphObj: object with null __graphObjType continues up chain', () => {
+  const linkObj = { __graphObjType: 'link', __data: {} };
+  const nullTypeObj = { __graphObjType: null, parent: linkObj };
+  
+  const result = getGraphObj(nullTypeObj);
+  assert.strictEqual(result, linkObj);
+});
+
+// ============================================
+// TEST: Background Click Resolution
+// ============================================
+console.log('');
+console.log('[Test Group] Background Click - Event Dispatch');
+console.log('');
+
+test('dispatchPointerEvent: non-graph object triggers onBackgroundClick', () => {
+  let backgroundClickCalled = false;
+  let backgroundClickEv = null;
+  
+  const state = {
+    onNodeClick: () => { throw new Error('Should not be called'); },
+    onLinkClick: () => { throw new Error('Should not be called'); },
+    onBackgroundClick: (ev) => { backgroundClickCalled = true; backgroundClickEv = ev; }
+  };
+  
+  const nonGraphObj = {};
+  const mockEv = { clientX: 100, clientY: 200 };
+  
+  dispatchPointerEvent(state, 'Click', nonGraphObj, mockEv);
+  
+  assert.strictEqual(backgroundClickCalled, true);
+  assert.strictEqual(backgroundClickEv, mockEv);
+});
+
+test('dispatchPointerEvent: object chain without __graphObjType triggers onBackgroundClick', () => {
+  let backgroundClickCalled = false;
+  
+  const state = {
+    onNodeClick: () => { throw new Error('Should not be called'); },
+    onLinkClick: () => { throw new Error('Should not be called'); },
+    onBackgroundClick: () => { backgroundClickCalled = true; }
+  };
+  
+  const orphanObj = { parent: { parent: { parent: null } } };
+  
+  dispatchPointerEvent(state, 'Click', orphanObj, {});
+  
+  assert.strictEqual(backgroundClickCalled, true);
+});
+
+test('dispatchPointerEvent: null object triggers onBackgroundClick', () => {
+  let backgroundClickCalled = false;
+  
+  const state = {
+    onBackgroundClick: () => { backgroundClickCalled = true; }
+  };
+  
+  dispatchPointerEvent(state, 'Click', null, {});
+  
+  assert.strictEqual(backgroundClickCalled, true);
+});
+
+// ============================================
+// TEST: Right Click Event Dispatch
+// ============================================
+console.log('');
+console.log('[Test Group] Right Click - Event Dispatch');
+console.log('');
+
+test('dispatchPointerEvent: node right click triggers onNodeRightClick', () => {
+  let nodeRightClickCalled = false;
+  let nodeClickCalled = false;
+  
+  const state = {
+    onNodeClick: () => { nodeClickCalled = true; },
+    onNodeRightClick: () => { nodeRightClickCalled = true; }
+  };
+  
+  const nodeObj = { __graphObjType: 'node', __data: { id: 1 } };
+  
+  dispatchPointerEvent(state, 'RightClick', nodeObj, {});
+  
+  assert.strictEqual(nodeClickCalled, false);
+  assert.strictEqual(nodeRightClickCalled, true);
+});
+
+test('dispatchPointerEvent: link right click triggers onLinkRightClick', () => {
+  let linkRightClickCalled = false;
+  let linkClickCalled = false;
+  
+  const state = {
+    onLinkClick: () => { linkClickCalled = true; },
+    onLinkRightClick: () => { linkRightClickCalled = true; }
+  };
+  
+  const linkObj = { __graphObjType: 'link', __data: {} };
+  
+  dispatchPointerEvent(state, 'RightClick', linkObj, {});
+  
+  assert.strictEqual(linkClickCalled, false);
+  assert.strictEqual(linkRightClickCalled, true);
+});
+
+test('dispatchPointerEvent: nested child right click resolves to parent node', () => {
+  let nodeRightClickCalled = false;
+  let receivedData = null;
+  
+  const state = {
+    onNodeRightClick: (data) => { nodeRightClickCalled = true; receivedData = data; }
+  };
+  
+  const nodeData = { id: 'nested-right-click' };
+  const nodeObj = { __graphObjType: 'node', __data: nodeData };
+  const childMesh = { parent: nodeObj };
+  
+  dispatchPointerEvent(state, 'RightClick', childMesh, {});
+  
+  assert.strictEqual(nodeRightClickCalled, true);
+  assert.strictEqual(receivedData, nodeData);
+});
+
+test('dispatchPointerEvent: background right click triggers onBackgroundRightClick', () => {
+  let backgroundRightClickCalled = false;
+  
+  const state = {
+    onBackgroundRightClick: () => { backgroundRightClickCalled = true; }
+  };
+  
+  dispatchPointerEvent(state, 'RightClick', {}, {});
+  
+  assert.strictEqual(backgroundRightClickCalled, true);
+});
+
+// ============================================
+// TEST: Hover Switching (Node <-> Link <-> Background)
+// ============================================
+console.log('');
+console.log('[Test Group] Hover Switching - Node <-> Link <-> Background');
+console.log('');
+
+test('dispatchHoverEvent: node hover out then background hover', () => {
+  const events = [];
+  
+  const state = {
+    onNodeHover: (data, prev) => { events.push({ type: 'node', data, prev }); },
+    onLinkHover: () => { throw new Error('Should not be called'); }
+  };
+  
+  const nodeData = { id: 1 };
+  const nodeObj = { __graphObjType: 'node', __data: nodeData };
+  const nonGraphObj = {};
+  
+  // Hover node first
+  dispatchHoverEvent(state, nodeObj, null);
+  assert.strictEqual(events.length, 1);
+  assert.strictEqual(events[0].data, nodeData);
+  
+  // Then hover background
+  events.length = 0;
+  const result = dispatchHoverEvent(state, nonGraphObj, nodeObj);
+  
+  assert.strictEqual(events.length, 1);
+  assert.strictEqual(events[0].type, 'node');
+  assert.strictEqual(events[0].data, null);
+  assert.strictEqual(events[0].prev, nodeData);
+  assert.strictEqual(result, null);
+});
+
+test('dispatchHoverEvent: link hover out then node hover in', () => {
+  const events = [];
+  
+  const state = {
+    onNodeHover: (data, prev) => { events.push({ type: 'node', data, prev }); },
+    onLinkHover: (data, prev) => { events.push({ type: 'link', data, prev }); }
+  };
+  
+  const linkData = { source: 1, target: 2 };
+  const linkObj = { __graphObjType: 'link', __data: linkData };
+  const nodeData = { id: 1 };
+  const nodeObj = { __graphObjType: 'node', __data: nodeData };
+  
+  // Hover link first
+  dispatchHoverEvent(state, linkObj, null);
+  assert.strictEqual(events.length, 1);
+  assert.strictEqual(events[0].type, 'link');
+  
+  // Then hover node
+  events.length = 0;
+  dispatchHoverEvent(state, nodeObj, linkObj);
+  
+  // Should have hover out for link, then hover in for node
+  assert.strictEqual(events.length, 2);
+  assert.strictEqual(events[0].type, 'link');
+  assert.strictEqual(events[0].data, null);
+  assert.strictEqual(events[1].type, 'node');
+  assert.strictEqual(events[1].data, nodeData);
+});
+
+test('dispatchHoverEvent: nested child hover resolves to parent node', () => {
+  let hoverData = null;
+  let hoverPrev = null;
+  
+  const state = {
+    onNodeHover: (data, prev) => { hoverData = data; hoverPrev = prev; }
+  };
+  
+  const nodeData = { id: 'nested-hover' };
+  const nodeObj = { __graphObjType: 'node', __data: nodeData };
+  const group = { parent: nodeObj };
+  const mesh = { parent: group };
+  
+  const result = dispatchHoverEvent(state, mesh, null);
+  
+  assert.strictEqual(hoverData, nodeData);
+  assert.strictEqual(hoverPrev, null);
+  assert.strictEqual(result, nodeObj);
+});
+
+test('dispatchHoverEvent: same node different child does not re-trigger', () => {
+  let callCount = 0;
+  
+  const state = {
+    onNodeHover: () => { callCount++; }
+  };
+  
+  const nodeData = { id: 1 };
+  const nodeObj = { __graphObjType: 'node', __data: nodeData };
+  const child1 = { parent: nodeObj };
+  const child2 = { parent: nodeObj };
+  
+  // First hover via child1
+  const result1 = dispatchHoverEvent(state, child1, null);
+  assert.strictEqual(callCount, 1);
+  assert.strictEqual(result1, nodeObj);
+  
+  // Then hover via child2 (same parent node)
+  const result2 = dispatchHoverEvent(state, child2, result1);
+  assert.strictEqual(callCount, 1); // Should not re-trigger
+  assert.strictEqual(result2, nodeObj);
+});
+
+// ============================================
+// TEST: Drag Recognition Logic
+// ============================================
+console.log('');
+console.log('[Test Group] Drag Recognition - Child vs Parent');
+console.log('');
+
+test('Drag condition: direct node object has __graphObjType === node', () => {
+  const nodeObj = { __graphObjType: 'node' };
+  
+  const isDirectGraphObj = nodeObj.__graphObjType === 'node' || nodeObj.__graphObjType === 'link';
+  
+  assert.strictEqual(isDirectGraphObj, true);
+});
+
+test('Drag condition: child object does not have valid __graphObjType', () => {
+  const nodeObj = { __graphObjType: 'node' };
+  const childMesh = { parent: nodeObj };
+  
+  const isDirectGraphObj = childMesh.__graphObjType === 'node' || childMesh.__graphObjType === 'link';
+  
+  assert.strictEqual(isDirectGraphObj, false);
+});
+
+test('Drag condition: getGraphObj resolves child to parent node', () => {
+  const nodeObj = { __graphObjType: 'node', __data: { id: 'drag-node' } };
+  const childMesh = { parent: nodeObj };
+  
+  const result = getGraphObj(childMesh);
+  
+  assert.strictEqual(result, nodeObj);
+  assert.strictEqual(result.__data.id, 'drag-node');
 });
 
 // ============================================

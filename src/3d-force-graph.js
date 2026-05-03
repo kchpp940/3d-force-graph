@@ -286,7 +286,7 @@ export default Kapsule({
             const nodeObj = getGraphObj(event.object);
             if (!nodeObj) return;
 
-            if (!event.object.hasOwnProperty('__graphObjType')) {
+            if (event.object.__graphObjType !== 'node' && event.object.__graphObjType !== 'link') {
               // If dragging a child of the node, update the node object instead
               const initPos = event.object.__initialPos;
               const prevPos = event.object.__prevPos;
@@ -390,10 +390,10 @@ export default Kapsule({
 function getGraphObj(object) {
   let obj = object;
   // recurse up object chain until finding the graph object
-  while (obj && !obj.hasOwnProperty('__graphObjType')) {
+  while (obj && obj.__graphObjType !== 'node' && obj.__graphObjType !== 'link') {
     obj = obj.parent;
   }
-  return obj;
+  return obj || null;
 }
 
 //
@@ -402,6 +402,10 @@ function getGraphObj(object) {
 
 function isNodeGraphObj(graphObj) {
   return graphObj && graphObj.__graphObjType === 'node';
+}
+
+function isLinkGraphObj(graphObj) {
+  return graphObj && graphObj.__graphObjType === 'link';
 }
 
 function compareGraphObjPriority(a, b) {
