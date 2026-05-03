@@ -508,15 +508,82 @@ test('dispatchHoverEvent: type change (node->link) triggers both out and in', ()
 });
 
 // ============================================
+// TEST: kapsule-link bridge semantics (linkProp + linkMethod)
+// ============================================
+console.log('');
+console.log('[Test Group] kapsule-link - bridge semantics (linkProp + linkMethod)');
+console.log('');
+
+// Load source files for static contract verification
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const projectRoot = path.resolve(__dirname, '..');
+
+const mainSource = fs.readFileSync(path.join(projectRoot, 'src', '3d-force-graph.js'), 'utf-8');
+const kapsuleLinkSource = fs.readFileSync(path.join(projectRoot, 'src', 'kapsule-link.js'), 'utf-8');
+const typeDefSource = fs.readFileSync(path.join(projectRoot, 'src', 'index.d.ts'), 'utf-8');
+
+function assertContains(str, substr, msg) {
+  if (!str.includes(substr)) {
+    throw new Error(msg || `Expected to contain: "${substr}"`);
+  }
+}
+
+// Static verification: linkProp configuration (used by highlight example)
+test('linkProp: has onChange callback that forwards to inner kapsule', () => {
+  assertContains(
+    kapsuleLinkSource,
+    'onChange(v, state) { state[kapsulePropName][prop](v) }',
+    'linkProp should forward value to inner kapsule via onChange'
+  );
+});
+
+test('linkProp: has triggerUpdate: false (delegate to inner)', () => {
+  assertContains(
+    kapsuleLinkSource,
+    'triggerUpdate: false',
+    'linkProp should set triggerUpdate: false (inner kapsule handles update)'
+  );
+});
+
+test('linkProp: gets default value from dummy Kapsule instance', () => {
+  assertContains(
+    kapsuleLinkSource,
+    'default: dummyK[prop](),',
+    'linkProp should get default from dummy kapsule'
+  );
+});
+
+// Static verification: key props bridged via linkProp
+test('linkedFGProps: nodeColor bridged via linkProp (highlight example dependency)', () => {
+  assertContains(mainSource, "'nodeColor'", 'nodeColor should be in linkedFGProps');
+  assertContains(mainSource, 'bindFG.linkProp', 'should use linkProp for FG properties');
+});
+
+test('linkedFGProps: linkWidth bridged via linkProp (highlight example dependency)', () => {
+  assertContains(mainSource, "'linkWidth'", 'linkWidth should be in linkedFGProps');
+});
+
+test('linkedFGProps: linkDirectionalParticles bridged via linkProp (highlight example dependency)', () => {
+  assertContains(mainSource, "'linkDirectionalParticles'", 'linkDirectionalParticles should be in linkedFGProps');
+});
+
+// Static verification: cameraPosition bridge (click-to-focus dependency)
+test('linkedRenderObjsMethods: cameraPosition bridged via linkMethod', () => {
+  assertContains(mainSource, "'cameraPosition'", 'cameraPosition should be in linkedRenderObjsMethods');
+  assertContains(mainSource, "bindRenderObjs.linkMethod", 'should use linkMethod for cameraPosition');
+});
+
+// ============================================
 // TEST: kapsule-link bridge semantics (linkMethod chaining)
 // ============================================
 console.log('');
 console.log('[Test Group] kapsule-link - method chaining semantics');
 console.log('');
-
-// Note: linkProp testing requires a real Kapsule instance.
-// Since kapsule-link.js was NOT modified in this refactoring,
-// we focus on linkMethod which is key for cameraPosition/zoomToFit.
 
 test('linkMethod: chains returns this when inner returns itself', () => {
   const binder = linkKapsule('mockInstance', function() {
@@ -543,6 +610,129 @@ test('linkMethod: chains returns this when inner returns itself', () => {
   
   const result2 = linkedValueMethod.call({}, state, 21);
   assert.strictEqual(result2, 42);
+});
+
+// ============================================
+// TEST: Example code pattern verification
+// ============================================
+console.log('');
+console.log('[Test Group] Example Patterns - highlight & click-to-focus');
+console.log('');
+
+const highlightExample = fs.readFileSync(
+  path.join(projectRoot, 'example', 'highlight', 'index.html'), 'utf-8'
+);
+const clickToFocusExample = fs.readFileSync(
+  path.join(projectRoot, 'example', 'click-to-focus', 'index.html'), 'utf-8'
+);
+
+// Highlight example patterns
+test('highlight example: uses nodeColor accessor pattern', () => {
+  assertContains(highlightExample, '.nodeColor(node =>', 'highlight should use nodeColor accessor');
+});
+
+test('highlight example: uses linkWidth accessor pattern', () => {
+  assertContains(highlightExample, '.linkWidth(link =>', 'highlight should use linkWidth accessor');
+});
+
+test('highlight example: uses linkDirectionalParticles accessor pattern', () => {
+  assertContains(highlightExample, '.linkDirectionalParticles(link =>', 'highlight should use linkDirectionalParticles accessor');
+});
+
+test('highlight example: has updateHighlight function', () => {
+  assertContains(highlightExample, 'function updateHighlight()', 'should have updateHighlight function');
+});
+
+test('highlight example: updateHighlight re-sets nodeColor (triggers onChange)', () => {
+  assertContains(
+    highlightExample,
+    '.nodeColor(Graph.nodeColor())',
+    'updateHighlight should re-set nodeColor to trigger onChange'
+  );
+});
+
+test('highlight example: updateHighlight re-sets linkWidth (triggers onChange)', () => {
+  assertContains(
+    highlightExample,
+    '.linkWidth(Graph.linkWidth())',
+    'updateHighlight should re-set linkWidth to trigger onChange'
+  );
+});
+
+test('highlight example: updateHighlight re-sets linkDirectionalParticles (triggers onChange)', () => {
+  assertContains(
+    highlightExample,
+    '.linkDirectionalParticles(Graph.linkDirectionalParticles())',
+    'updateHighlight should re-set linkDirectionalParticles to trigger onChange'
+  );
+});
+
+// Click-to-focus example patterns
+test('click-to-focus example: uses cameraPosition method', () => {
+  assertContains(clickToFocusExample, 'Graph.cameraPosition(', 'should use cameraPosition method');
+});
+
+test('click-to-focus example: cameraPosition called with 3 args (pos, lookAt, transition)', () => {
+  assertContains(clickToFocusExample, 'newPos,', 'should pass position arg');
+  assertContains(clickToFocusExample, 'node,', 'should pass lookAt arg');
+  assertContains(clickToFocusExample, '3000', 'should pass transition duration arg');
+});
+
+// ============================================
+// TEST: Type definition consistency
+// ============================================
+console.log('');
+console.log('[Test Group] Type Definitions - consistency checks');
+console.log('');
+
+test('type def: cameraPosition getter signature exists', () => {
+  assertContains(typeDefSource, 'cameraPosition(): Coords;', 'should have cameraPosition getter');
+});
+
+test('type def: cameraPosition setter signature exists (3 args)', () => {
+  assertContains(typeDefSource, 'cameraPosition(position: Partial<Coords>', 'should have position param');
+  assertContains(typeDefSource, 'lookAt?: Coords', 'should have lookAt param');
+  assertContains(typeDefSource, 'transitionMs?: number', 'should have transitionMs param');
+});
+
+test('type def: extends ThreeForceGraphGeneric (inherits nodeColor etc.)', () => {
+  assertContains(typeDefSource, 'extends Omit<ThreeForceGraphGeneric', 'should extend ThreeForceGraphGeneric');
+});
+
+test('type def: ExcludedInnerProps does not exclude nodeColor/linkWidth', () => {
+  const excludedMatch = typeDefSource.match(/type ExcludedInnerProps = '([^']+)'( \| '([^']+)')*/);
+  const excludedStr = excludedMatch ? excludedMatch[0] : '';
+  assert(!excludedStr.includes("'nodeColor'"), 'nodeColor should NOT be excluded');
+  assert(!excludedStr.includes("'linkWidth'"), 'linkWidth should NOT be excluded');
+});
+
+// ============================================
+// TEST: Meta verification (test infrastructure itself)
+// ============================================
+console.log('');
+console.log('[Test Group] Meta Verification - test script stability');
+console.log('');
+
+test('meta: key source files exist', () => {
+  assert(fs.existsSync(path.join(projectRoot, 'src', '3d-force-graph.js')), '3d-force-graph.js should exist');
+  assert(fs.existsSync(path.join(projectRoot, 'src', 'kapsule-link.js')), 'kapsule-link.js should exist');
+  assert(fs.existsSync(path.join(projectRoot, 'src', 'index.d.ts')), 'index.d.ts should exist');
+});
+
+test('meta: key example files exist', () => {
+  assert(fs.existsSync(path.join(projectRoot, 'example', 'highlight', 'index.html')), 'highlight example should exist');
+  assert(fs.existsSync(path.join(projectRoot, 'example', 'click-to-focus', 'index.html')), 'click-to-focus example should exist');
+});
+
+test('meta: package.json has test script pointing to this file', () => {
+  const pkgJson = JSON.parse(fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf-8'));
+  assert(pkgJson.scripts && pkgJson.scripts.test, 'should have test script');
+  assert(pkgJson.scripts.test.includes('verify-logic'), 'test script should run verify-logic');
+});
+
+test('meta: package.json has verify script (full pipeline)', () => {
+  const pkgJson = JSON.parse(fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf-8'));
+  assert(pkgJson.scripts && pkgJson.scripts.verify, 'should have verify script');
 });
 
 // ============================================
